@@ -1,0 +1,136 @@
+%% ClothingStore — Detailed Domain Class Diagram (Mermaid)
+%% Exactly 10 domain models. ASP.NET Core Identity internal tables are NOT domain models.
+%% PK = primary key, FK = foreign key, UQ = unique index, NAV = navigation property.
+
+classDiagram
+    direction LR
+
+    class ApplicationUser {
+        +string Id  «PK, from IdentityUser»
+        +string UserName  «Identity»
+        +string Email  «Identity»
+        +string PhoneNumber  «Identity»
+        +string PasswordHash  «Identity, hashed»
+        +string FullName
+        +Cart Cart  «NAV 1:1»
+        +ICollection~Order~ Orders  «NAV 1:N»
+    }
+
+    class Category {
+        +int Id  «PK»
+        +string Name  «UQ, Required, 50»
+        +string Description  «500»
+        +string ImageUrl
+        +bool IsActive
+        +ICollection~Product~ Products  «NAV 1:N»
+    }
+
+    class Product {
+        +int Id  «PK»
+        +string Name  «Required, 100»
+        +string Description  «1000»
+        +decimal Price  «decimal(18,2)»
+        +string ImageUrl
+        +int CategoryId  «FK -> Category.Id»
+        +bool IsActive
+        +DateTime CreatedAt
+        +Category Category  «NAV»
+        +ICollection~ProductVariant~ ProductVariants  «NAV 1:N»
+        +ICollection~ProductSupplier~ ProductSuppliers  «NAV M:N join»
+    }
+
+    class ProductVariant {
+        +int Id  «PK»
+        +int ProductId  «FK -> Product.Id»
+        +string Size  «Required, 20»
+        +string Color  «Required, 30»
+        +int StockQuantity  «>= 0»
+        +string SKU  «UQ, Required, 50»
+        +decimal AdditionalPrice  «decimal(18,2)»
+        +bool IsActive
+        +Product Product  «NAV»
+        +ICollection~CartItem~ CartItems  «NAV 1:N»
+        +ICollection~OrderItem~ OrderItems  «NAV 1:N»
+    }
+
+    class Cart {
+        +int Id  «PK»
+        +string ApplicationUserId  «FK, UQ -> ApplicationUser.Id»
+        +DateTime CreatedAt
+        +DateTime UpdatedAt
+        +ApplicationUser ApplicationUser  «NAV 1:1»
+        +ICollection~CartItem~ CartItems  «NAV 1:N»
+    }
+
+    class CartItem {
+        +int Id  «PK»
+        +int CartId  «FK -> Cart.Id»
+        +int ProductVariantId  «FK -> ProductVariant.Id»
+        +int Quantity  «>= 1»
+        +decimal UnitPrice  «decimal(18,2), server-calculated»
+        +Cart Cart  «NAV»
+        +ProductVariant ProductVariant  «NAV»
+    }
+
+    class Order {
+        +int Id  «PK»
+        +string ApplicationUserId  «FK -> ApplicationUser.Id»
+        +DateTime OrderDate
+        +decimal TotalAmount  «decimal(18,2), server-calculated»
+        +string Status  «Pending|Confirmed|Processing|Shipped|Delivered|Cancelled»
+        +string CustomerName  «Required, 100»
+        +string PhoneNumber  «Required, Phone»
+        +string ShippingAddress  «Required, 250»
+        +string City  «Required, 60»
+        +ApplicationUser ApplicationUser  «NAV»
+        +ICollection~OrderItem~ OrderItems  «NAV 1:N»
+    }
+
+    class OrderItem {
+        +int Id  «PK»
+        +int OrderId  «FK -> Order.Id»
+        +int ProductVariantId  «FK -> ProductVariant.Id»
+        +int Quantity  «>= 1»
+        +decimal UnitPrice  «decimal(18,2)»
+        +decimal Subtotal  «decimal(18,2) = Quantity * UnitPrice»
+        +Order Order  «NAV»
+        +ProductVariant ProductVariant  «NAV»
+    }
+
+    class Supplier {
+        +int Id  «PK»
+        +string Name  «Required, 100»
+        +string ContactPerson  «100»
+        +string Email  «EmailAddress»
+        +string Phone  «Phone»
+        +string Address  «250»
+        +bool IsActive
+        +ICollection~ProductSupplier~ ProductSuppliers  «NAV M:N join»
+    }
+
+    class ProductSupplier {
+        +int Id  «PK»
+        +int ProductId  «FK -> Product.Id, UQ(ProductId,SupplierId)»
+        +int SupplierId  «FK -> Supplier.Id, UQ(ProductId,SupplierId)»
+        +decimal SupplyPrice  «decimal(18,2)»
+        +int SuppliedQuantity  «>= 0»
+        +Product Product  «NAV»
+        +Supplier Supplier  «NAV»
+    }
+
+    %% ---------- ONE-TO-ONE ----------
+    ApplicationUser "1" -- "0..1" Cart : 1:1 (unique FK Carts.ApplicationUserId)
+
+    %% ---------- ONE-TO-MANY ----------
+    Category "1" --> "0..*" Product : 1:N (Products.CategoryId, Restrict)
+    Product "1" --> "0..*" ProductVariant : 1:N (ProductVariants.ProductId, Cascade)
+    Cart "1" --> "0..*" CartItem : 1:N (CartItems.CartId, Cascade)
+    ApplicationUser "1" --> "0..*" Order : 1:N (Orders.ApplicationUserId, Restrict)
+    Order "1" --> "0..*" OrderItem : 1:N (OrderItems.OrderId, Cascade)
+    ProductVariant "1" --> "0..*" CartItem : 1:N (CartItems.ProductVariantId, Cascade)
+    ProductVariant "1" --> "0..*" OrderItem : 1:N (OrderItems.ProductVariantId, Restrict)
+
+    %% ---------- MANY-TO-MANY through ProductSupplier (with payload) ----------
+    Product "1" --> "0..*" ProductSupplier : M:N side A
+    Supplier "1" --> "0..*" ProductSupplier : M:N side B
+    note for ProductSupplier "Join entity for Product * Supplier\nPayload: SupplyPrice, SuppliedQuantity\nUnique index (ProductId, SupplierId)"
